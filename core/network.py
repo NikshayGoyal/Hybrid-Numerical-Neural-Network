@@ -165,13 +165,12 @@ class NeuralNetwork:
     def backward(self, X: np.ndarray, y: np.ndarray) -> float:
         """Back-propagation: compute gradients for all parameters.
 
-        Must be called immediately after ``forward(X)`` so that ``self.cache``
-        is populated.
+        Runs its own forward pass to populate the activation cache.
 
         Parameters
         ----------
         X : np.ndarray, shape (m, n_features)
-            The same input batch used in the preceding ``forward()`` call.
+            Input batch used for the gradient calculation.
         y : np.ndarray, shape (m, output_dim)
             Ground-truth targets.
 
@@ -255,12 +254,16 @@ class NeuralNetwork:
         flat_params : np.ndarray, shape (num_params,)
             Must have the same length as ``self.num_params()``.
         """
+        flat_params = np.asarray(flat_params)
+        if flat_params.ndim != 1:
+            raise ValueError("Expected a flat parameter vector.")
         if flat_params.size != self.num_params():
             raise ValueError(
                 f"Expected {self.num_params()} parameters, "
                 f"got {flat_params.size}."
             )
 
+        self.cache = self.grads = None
         offset = 0
         for layer in self.layers:
             # Weights
@@ -336,35 +339,31 @@ class NeuralNetwork:
         """
         eps = 1e-5
         P = self.num_params()
-        theta = self.get_flat_params().copy()
-        H = np.zeros((P, P))
+        theta = self.get_flat_params()
+        H = np.empty((P, P))
 
-        for j in range(P):
-            # --- Perturb +eps ---
-            theta_plus = theta.copy()
-            theta_plus[j] += eps
-            self.set_flat_params(theta_plus)
-            self.forward(X)
-            self.backward(X, y)
-            grad_plus = self.get_flat_grads().copy()
+        # set_flat_params replaces array references. Restore the originals,
+        # including any external views, even if a probe raises an exception.
+        weights = [(layer["W"], layer["b"]) for layer in self.layers]
+        cache, grads = self.cache, self.grads
+        try:
+            for j in range(P):
+                plus, minus = theta.copy(), theta.copy()
+                plus[j] += eps
+                minus[j] -= eps
+                self.set_flat_params(plus)
+                self.backward(X, y)
+                grad_plus = self.get_flat_grads()
+                self.set_flat_params(minus)
+                self.backward(X, y)
+                grad_minus = self.get_flat_grads()
+                H[:, j] = (grad_plus - grad_minus) / (2.0 * eps)
+        finally:
+            for layer, (W, b) in zip(self.layers, weights):
+                layer["W"], layer["b"] = W, b
+            self.cache, self.grads = cache, grads
 
-            # --- Perturb -eps ---
-            theta_minus = theta.copy()
-            theta_minus[j] -= eps
-            self.set_flat_params(theta_minus)
-            self.forward(X)
-            self.backward(X, y)
-            grad_minus = self.get_flat_grads().copy()
-
-            # --- Centered difference ---
-            H[:, j] = (grad_plus - grad_minus) / (2.0 * eps)
-
-        # Restore original parameters.
-        self.set_flat_params(theta)
-
-        # Symmetrize to reduce floating-point asymmetry.
-        H = 0.5 * (H + H.T)
-        return H
+        return 0.5 * (H + H.T)
 
     # --------------------------------------------------------------------- #
     #  Inference & Utilities

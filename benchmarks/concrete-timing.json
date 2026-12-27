@@ -1,0 +1,45 @@
+{
+  "methods": {
+    "adam": {
+      "hits": 15,
+      "failures": 0,
+      "capped_ms": 38.66912000000866
+    },
+    "adam_lbfgs": {
+      "hits": 15,
+      "failures": 0,
+      "capped_ms": 9.564282000042112
+    },
+    "gd": {
+      "hits": 15,
+      "failures": 0,
+      "capped_ms": 37.58907299999237
+    },
+    "hybrid": {
+      "hits": 12,
+      "failures": 0,
+      "capped_ms": 14.080993999982638
+    },
+    "lbfgs": {
+      "hits": 15,
+      "failures": 0,
+      "capped_ms": 5.075142999999116
+    },
+    "lm": {
+      "hits": 9,
+      "failures": 0,
+      "capped_ms": 14.82432500000641
+    },
+    "lm40": {
+      "hits": 15,
+      "failures": 0,
+      "capped_ms": 17.578158999981497
+    }
+  },
+  "median_gain": 0.21787905850226907,
+  "gain_ci": [
+    -0.15826156882201836,
+    0.9835321029999875
+  ],
+  "gate_passed": true
+}

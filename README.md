@@ -1,200 +1,76 @@
 # Hybrid Numerical Neural Network
 
-![Python](https://img.shields.io/badge/Python-3.8%2B-blue?logo=python&logoColor=white)
-![NumPy](https://img.shields.io/badge/NumPy-Only-013243?logo=numpy&logoColor=white)
-![License](https://img.shields.io/badge/License-MIT-green)
-![Built From Scratch](https://img.shields.io/badge/Built-From%20Scratch-orange)
+**Does switching from Adam to Levenberg–Marquardt (LM) help a small neural network learn a regression task?** This project compares fixed and adaptive switch times with single optimizers, Ridge regression and gradient-boosted trees. It also tests how often Newton updates increase training loss.
 
-> Implemented a numerical methods integrated neural network from scratch — developed hybrid weight update strategies using **Gauss-Seidel**, **Newton-Raphson**, **Jacobi**, and **block-wise iterative methods**. Incorporated **polynomial learning rate** scheduling to study convergence dynamics and stability across different solvers. Compared gradient-based and classical numerical methods evaluating cost, convergence speed, and model accuracy. Built entirely with NumPy.
+The network, backpropagation, output Jacobian, Adam updates and damped step logic are implemented in NumPy. SciPy provides linear solves and L-BFGS. Scikit-learn provides the classical baselines, splitters, scalers and independent scoring checks.
 
----
+## Findings
 
-## Motivation
+| Experiment | Comparison | Result |
+| --- | --- | --- |
+| Noisy sine, 10 additional seeds | Training loss increases in 500 Newton updates | 41 with a fixed shift, 0 with the acceptance and damping rule |
+| Concrete strength, 196 rows from 63 unseen recipe groups | Mean test RMSE in MPa | LM 5 **7.1461** · Adam 10 → LM 5 **6.8422** · Momentum GD **6.7754** · Boosted trees **5.9110** |
+| Plant output, 1,906 unseen rows | Mean test RMSE in MW | Adaptive switch → LM 5 **4.14099** · Adam 100 → LM 5 **4.14047** · LM 20 **3.98005** · Boosted trees **3.35868** |
 
-Modern deep learning frameworks abstract away the optimization process behind a single `optimizer.step()` call. This project peels back that abstraction and asks: **what if we trained neural networks using classical numerical methods from scientific computing?**
+Lower RMSE is better. Numbers after an optimizer indicate its update budget. Each neural score averages ten individually evaluated fits using paired initial weights on the same held-out rows. The tree baseline uses one deterministic fit. Compare scores within each dataset.
 
-By implementing and benchmarking six fundamentally different solvers on the same network and dataset, this project explores:
+**The adaptive switch changed the final weights in only one of ten plant runs.** Nine runs used all 100 Adam steps. One switched at 80 and had slightly higher error. A longer warm-up helped relative to the short schedule, but the loss-based trigger added no measurable benefit over the fixed long schedule. The 20-step LM control obtained lower error with a longer median full fit on the development folds.
 
-- **First-order vs. second-order convergence** -- how curvature information (the Hessian) accelerates training.
-- **Direct vs. iterative linear solvers** -- trade-offs between Gauss-Seidel (sequential) and Jacobi (parallelizable) for solving the Newton system.
-- **Computational cost vs. accuracy** -- why modern deep learning favors first-order methods despite their slower convergence.
-- **Learning rate scheduling** -- the impact of polynomial decay schedules on training stability and final accuracy.
+On concrete, adding ten Adam steps reduced RMSE by 0.304 MPa against the five-step LM baseline. The estimated difference ranged from −0.781 to +0.158 MPa when resampling both recipe groups and starts. The direction is uncertain. Boosted trees achieved the lowest test RMSE on both datasets. These results support keeping the stability checks and treating the switching rule as experimental.
 
----
+[Benchmark tables, uncertainty and timings](benchmarks/README.md)
 
-## Key Results
+## Quick start
 
-All six solvers were evaluated on a synthetic sine-wave regression task using a `[1, 16, 8, 1]` MLP with `tanh` activation:
+Use Python 3.12. The two datasets are included. Training runs on CPU and needs no API key or separate data download.
 
-| Solver | Epochs | Final Loss | Test R2 | Wall-Clock Time |
-|:---|:---:|:---:|:---:|:---:|
-| Gradient Descent | 500 | 0.039 | 0.840 | **0.59s** |
-| Newton-Raphson | 50 | 0.033 | 0.868 | 28.70s |
-| Damped Newton | 50 | **0.031** | **0.872** | 29.23s |
-| Block-wise | 500 | 0.113 | 0.506 | 1.66s |
-| Gauss-Seidel | 50 | 0.429 | -0.346 | 30.63s |
-| Jacobi | 50 | 0.429 | -0.346 | 29.58s |
+**Windows PowerShell**
 
-**Key Insight:** Second-order methods (Newton, Damped Newton) achieved lower loss in just 50 epochs compared to GD's 500, but at ~50x the wall-clock cost per epoch due to O(N^2) Hessian computation. This perfectly illustrates why production deep learning uses first-order optimizers (SGD, Adam) or quasi-Newton approximations (L-BFGS).
-
-### Convergence Curves
-
-![Convergence curves comparing all six solvers](results/convergence_curves.png)
-
-### Time vs Accuracy Trade-off
-
-![Time vs accuracy scatter plot](results/time_vs_accuracy.png)
-
-### Solver Comparison Dashboard
-
-![Bar chart comparison of solvers](results/solver_comparison.png)
-
-### Prediction Quality
-
-![Prediction overlay on test data](results/predictions.png)
-
-### Learning Rate Schedule Analysis
-
-![Polynomial LR schedules with different powers](results/lr_schedules.png)
-
-![Convergence under different LR schedules](results/lr_convergence_comparison.png)
-
----
-
-## Project Architecture
-
-```
-hybrid-numerical-neural-network/
-|
-|-- core/                          # Neural network engine
-|   |-- network.py                 # MLP: forward, backward, Hessian computation
-|   |-- activations.py             # ReLU, Sigmoid, Tanh, Softmax, Linear
-|   |-- losses.py                  # MSE, Cross-Entropy with analytical gradients
-|   |-- initializers.py            # He, Xavier, Random initialization
-|   |-- __init__.py
-|
-|-- solvers/                       # Optimization algorithms
-|   |-- gradient_descent.py        # SGD with momentum
-|   |-- newton_raphson.py          # Newton-Raphson + Damped Newton
-|   |-- gauss_seidel.py            # Gauss-Seidel iterative solver
-|   |-- jacobi.py                  # Jacobi iterative solver
-|   |-- block_iterative.py         # Block-wise coordinate descent
-|   |-- __init__.py
-|
-|-- schedulers/                    # Learning rate scheduling
-|   |-- polynomial_lr.py           # Polynomial decay: lr * (1 - t/T)^p
-|   |-- __init__.py
-|
-|-- utils/                         # Utilities
-|   |-- data_loader.py             # Synthetic dataset generation
-|   |-- metrics.py                 # MSE, R2, Accuracy computation
-|   |-- visualization.py           # Publication-quality plotting
-|   |-- __init__.py
-|
-|-- experiments/
-|   |-- run_experiments.py         # Main experiment entry point
-|   |-- __init__.py
-|
-|-- results/                       # Generated plots (auto-created)
-|-- config.py                      # Centralized hyperparameters
-|-- requirements.txt
-|-- README.md
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m experiments.run_experiments --smoke
+.\.venv\Scripts\python.exe -m experiments.concrete_replay
+.\.venv\Scripts\python.exe -m experiments.plant_replay
 ```
 
----
-
-## Solvers Implemented
-
-### 1. Gradient Descent (with Momentum)
-Standard first-order optimizer. Update rule: `v = momentum * v - lr * grad; W += v`
-
-### 2. Newton-Raphson
-Pure second-order method. Solves `H * delta = grad` using the full Hessian matrix, then updates `params -= lr * delta`. Uses Tikhonov regularization (`H + lambda * I`) for numerical stability.
-
-### 3. Damped Newton
-Newton-Raphson with a reduced step size (lr < 1.0) to improve stability on non-convex loss surfaces while retaining curvature information.
-
-### 4. Gauss-Seidel
-Iterative linear solver that solves the Newton system `H * x = g` without direct matrix inversion. Updates parameters **sequentially**, immediately using the latest computed values. Requires diagonal dominance of the regularized Hessian for convergence.
-
-### 5. Jacobi
-Similar to Gauss-Seidel but updates all parameters **simultaneously** using values from the previous iteration. Naturally parallelizable -- demonstrates the sequential vs. parallel trade-off in iterative methods.
-
-### 6. Block-wise Iterative
-Coordinate-descent variant that treats each layer as a "block." Optimizes one layer at a time while freezing others, cycling through the entire network. Essentially Gauss-Seidel at the layer level.
-
----
-
-## Getting Started
-
-### Prerequisites
-
-- Python 3.8+
-
-### Installation
+**Linux and macOS**
 
 ```bash
-git clone https://github.com/<your-username>/hybrid-numerical-neural-network.git
-cd hybrid-numerical-neural-network
-pip install -r requirements.txt
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python -m pytest -q
+.venv/bin/python -m experiments.run_experiments --smoke
+.venv/bin/python -m experiments.concrete_replay
+.venv/bin/python -m experiments.plant_replay
 ```
 
-### Run Experiments
+Each experiment writes its outputs to a fresh folder under `runs/`. The smoke run checks 40 checkpoints. The full concrete and plant replays verify 53 and 82 fits respectively. Inspect `summary.csv` for concrete and `results.csv` for the plant. For a shorter plant check add `--quick` to use one start per method. Use the full run to reproduce the table.
 
-```bash
-python -m experiments.run_experiments
-```
+## What the comparisons control
 
-This will:
-1. Train all six solvers on a synthetic sine-wave regression task.
-2. Compare convergence speed, wall-clock time, and R2 on held-out test data.
-3. Save six publication-quality plots to `results/`.
-4. Print a summary comparison table to the console.
+- **Initial conditions.** Neural methods within a task share starting weights, inputs and data splits. Record the last scheduled iterate. The plant switch observes training loss only.
+- **Leakage.** Group similar concrete recipes before splitting. Keep different ages of the same recipe together. Use only one shuffle of the plant observations. Fit preprocessing on training rows in each fold.
+- **Cost.** Count rejected curvature proposals and include retries in timed experiments. A full-batch Adam update and an LM solve cost different amounts. The schedules have different compute budgets.
+- **Audit.** Save neural weights, test-row IDs, predictions and per-fit metrics. Rebuild the predictions and refit deterministic controls during replay. The continuous integration workflow runs tests and both replays on Windows and Linux.
 
-### Run Tests
+## Reproduce a study
 
-```bash
-python -m tests.test_core
-```
+| Guide | What it covers |
+| --- | --- |
+| [Synthetic regression](SYNTHETIC.md) | Six original solver configurations, polynomial learning rates, checkpoint verification and historical replay |
+| [Stability](STABILITY.md) | Damped Newton, Gauss–Newton, adaptive LM, Adam, L-BFGS and paired starts |
+| [Concrete strength](CONCRETE.md) | Group construction, 215 validation fits, frozen refits, time to target and paired uncertainty |
+| [Power plant output](PLANT.md) | Fixed controls, switch rule, timing repeats and ten paired starts |
 
-Runs 12 unit tests covering activations, losses, initializers, network forward/backward, solvers, and LR scheduler.
+The study uses dense curvature matrices and small fully connected networks. Forming a dense matrix takes quadratic storage in the number of parameters. The code limits the dense solvers to 2,000 parameters. Neither held-out split establishes performance on future plant data or arbitrary engineering problems. The historical [figures](results/README.md) predate the corrected measurement protocol.
 
-### Configuration
+## Data and license
 
-All hyperparameters are centralized in [`config.py`](config.py):
+The code uses the [MIT license](LICENSE). The two CSVs retain their [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) licenses.
 
-```python
-NETWORK_CONFIG = {
-    "layer_sizes": [2, 16, 8, 1],
-    "activation": "tanh",
-    "loss": "mse",
-    "initializer": "he",
-}
-```
+- I-Cheng Yeh (1998), [Concrete Compressive Strength](https://doi.org/10.24432/C5PK67), UCI Machine Learning Repository.
+- P. Tüfekci and H. Kaya (2014), [Combined Cycle Power Plant](https://doi.org/10.24432/C5002N), UCI Machine Learning Repository.
 
----
-
-## Technical Highlights
-
-- **Pure NumPy** -- no PyTorch/TensorFlow. Every gradient, every matrix operation, every activation function is implemented from first principles.
-- **Finite-Difference Hessian** -- the full N x N Hessian is computed via centered finite differences for second-order solvers.
-- **Modular Solver Interface** -- all solvers implement a unified `step(network, X, y) -> loss` API, making them interchangeable.
-- **Polynomial LR Scheduling** -- `lr(t) = lr_0 * (1 - t/T)^p` with configurable power `p` for comparative analysis.
-- **Unit Tested** -- 12 automated tests validate core components end-to-end.
-
----
-
-## Tech Stack
-
-| Component | Technology |
-|:---|:---|
-| Core computation | NumPy |
-| Visualization | Matplotlib |
-| Data preprocessing | scikit-learn |
-| Language | Python 3.8+ |
-
----
-
-## License
-
-This project is open-source and available under the [MIT License](LICENSE).
+The CSVs contain the first worksheet of each source workbook. Concrete column names were shortened. The loaders check file hashes and remove exact repeated rows before splitting. Each study guide includes the original archive link, transformations and checksums.

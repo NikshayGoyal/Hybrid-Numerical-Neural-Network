@@ -15,7 +15,7 @@ The procedure for one outer step (with *cycles* = C):
             1. Run forward + backward with current parameters
             2. Update only L_i:  W_i -= lr * dW_i,  b_i -= lr * db_i
 
-Returning the loss from the **last** forward/backward pass.
+Return the loss before the first layer changes, as in the other solvers.
 
 This is especially useful for investigating layer-wise training dynamics
 and serves as the "block Gauss-Seidel" baseline in comparisons against
@@ -38,6 +38,8 @@ class BlockIterative:
 
     def __init__(self, lr=0.01, cycles=1):
         self.lr = lr
+        if not isinstance(cycles, int) or cycles < 1:
+            raise ValueError("cycles must be a positive integer")
         self.cycles = cycles
         self.name = 'Block-wise Iterative'
 
@@ -57,8 +59,7 @@ class BlockIterative:
         Returns
         -------
         loss : float
-            Loss from the **last** forward/backward pass executed during
-            this step (i.e. after all block updates).
+            Loss before the outer update.
         """
         n_layers = len(network.layers)
         loss = None
@@ -66,7 +67,9 @@ class BlockIterative:
         for _cycle in range(self.cycles):
             for layer_idx in range(n_layers):
                 # -- 1. Full forward + backward with current params ----
-                loss = network.backward(X, y)
+                current = network.backward(X, y)
+                if loss is None:
+                    loss = current
 
                 # -- 2. Update ONLY the current layer ------------------
                 layer = network.layers[layer_idx]
@@ -80,12 +83,7 @@ class BlockIterative:
                 # will pick up the updated weights from this layer,
                 # implementing the sequential Gauss-Seidel coupling.
 
-        # Optionally run one final forward to report the up-to-date loss
-        # after all blocks have been updated.
-        if loss is None:
-            # Edge case: zero layers (should never happen in practice)
-            loss = network.backward(X, y)
-
+        network.cache = network.grads = None
         return loss
 
     # ------------------------------------------------------------------

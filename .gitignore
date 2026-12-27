@@ -39,7 +39,8 @@ venv.bak/
 *.swp
 *.swo
 
-# Project specific
-# Note: we might want to keep the results folder if we want to show plots on github, 
-# but usually it's better to only commit the source code.
-# results/ 
+
+# Local experiment artifacts
+/runs/
+.venv/
+.pytest_cache/

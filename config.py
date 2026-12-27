@@ -14,7 +14,7 @@ import os
 # Defines the MLP topology and the default activation, loss, and weight
 # initializer used when constructing a NeuralNetwork instance.
 NETWORK_CONFIG = {
-    "layer_sizes": [2, 16, 8, 1],   # input -> hidden1 -> hidden2 -> output
+    "layer_sizes": [1, 16, 8, 1],   # input -> hidden1 -> hidden2 -> output
     "activation": "tanh",             # tanh is smoother than relu -> better Hessians for 2nd-order solvers
     "loss": "mse",                    # loss function (mean squared error)
     "initializer": "he",             # weight initialization strategy
@@ -26,8 +26,7 @@ NETWORK_CONFIG = {
 # Global training settings shared across all solvers unless overridden.
 TRAINING_CONFIG = {
     "epochs": 500,          # maximum number of training iterations
-    "batch_size": None,     # None -> full-batch gradient descent
-    "seed": 42,             # random seed for reproducibility
+    "seed": 2026,             # random seed for reproducibility
 }
 
 # =============================================================================
@@ -41,7 +40,7 @@ SOLVER_CONFIGS = [
         "display": "Gradient Descent",
         "lr": 0.01,
         "momentum": 0.9,
-        "epochs": 500,
+        "epochs": TRAINING_CONFIG["epochs"],
     },
     {
         "name": "newton",
@@ -80,7 +79,7 @@ SOLVER_CONFIGS = [
         "display": "Block-wise",
         "lr": 0.01,
         "cycles": 1,
-        "epochs": 500,
+        "epochs": TRAINING_CONFIG["epochs"],
     },
 ]
 
@@ -90,8 +89,8 @@ SOLVER_CONFIGS = [
 # Polynomial decay schedules: lr(t) = initial_lr * (1 - t/T)^power
 # Multiple powers are evaluated for comparative analysis.
 LR_SCHEDULE_CONFIG = {
-    "initial_lr": 0.01,                  # starting learning rate
-    "polynomial_powers": [0.5, 1.0, 2.0],  # sqrt-decay, linear-decay, quadratic-decay
+    "min_lr": 1e-6,                       # starts at the GD learning rate
+    "polynomial_powers": [0.5, 1.0, 2.0, 3.0],
 }
 
 # =============================================================================
@@ -101,6 +100,7 @@ LR_SCHEDULE_CONFIG = {
 DATA_CONFIG = {
     "n_samples": 500,       # total number of data points
     "noise_std": 0.1,       # standard deviation of Gaussian noise added to targets
+    "validation_split": 0.2,
     "test_split": 0.2,      # fraction of data reserved for testing
 }
 
@@ -108,4 +108,4 @@ DATA_CONFIG = {
 # Output Paths
 # =============================================================================
 # Directory where training logs, plots, and saved models are written.
-RESULTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "results")
+RESULTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "runs")
