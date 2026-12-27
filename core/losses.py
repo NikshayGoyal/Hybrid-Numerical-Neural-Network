@@ -15,6 +15,11 @@ import numpy as np
 # =============================================================================
 # Mean Squared Error Loss
 # =============================================================================
+def _check_batch(predictions, targets):
+    if predictions.ndim != 2 or predictions.shape != targets.shape or not predictions.size:
+        raise ValueError("Expected equal nonempty two-dimensional output and target shapes")
+
+
 class MSELoss:
     """Mean Squared Error loss for regression tasks.
 
@@ -39,7 +44,7 @@ class MSELoss:
         float
             Scalar loss value  (1/2m) * ||y_pred - y_true||2_F.
         """
-        m = y_pred.shape[0]
+        _check_batch(y_pred, y_true)
         return 0.5 * np.mean(np.sum((y_pred - y_true) ** 2, axis=1))
 
     def backward(self, y_pred: np.ndarray, y_true: np.ndarray) -> np.ndarray:
@@ -57,6 +62,7 @@ class MSELoss:
         np.ndarray, shape (m, d)
             dL/d(y_pred) = (y_pred - y_true) / m.
         """
+        _check_batch(y_pred, y_true)
         m = y_pred.shape[0]
         return (y_pred - y_true) / m
 
@@ -90,6 +96,7 @@ class CrossEntropyLoss:
         float
             Scalar cross-entropy loss.
         """
+        _check_batch(y_pred, y_true)
         m = y_pred.shape[0]
 
         # Numerically stable log-softmax via the log-sum-exp trick.
@@ -116,6 +123,7 @@ class CrossEntropyLoss:
         np.ndarray, shape (m, C)
             dL/d(logits) = (softmax(y_pred) - y_true) / m.
         """
+        _check_batch(y_pred, y_true)
         m = y_pred.shape[0]
 
         # Compute softmax probabilities.

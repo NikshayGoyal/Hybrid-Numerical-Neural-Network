@@ -83,6 +83,7 @@ class GradientDescent:
                 # Parameter update: theta += v
                 layer[key] += self.velocity[idx][key]
 
+        network.cache = network.grads = None
         return loss
 
     # ------------------------------------------------------------------

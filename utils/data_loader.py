@@ -19,6 +19,13 @@ from sklearn.datasets import load_iris
 # Public API
 # ---------------------------------------------------------------------------
 
+def _sine(n_samples, noise_std, seed):
+    rng = np.random.RandomState(seed)
+    X = rng.uniform(-2 * np.pi, 2 * np.pi, size=(n_samples, 1))
+    y = np.sin(X) + rng.normal(0, noise_std, size=(n_samples, 1))
+    return X, y
+
+
 def load_synthetic_regression(n_samples=500, noise_std=0.1, test_size=0.2, seed=42):
     """Generate a sine-wave regression dataset.
 
@@ -47,13 +54,7 @@ def load_synthetic_regression(n_samples=500, noise_std=0.1, test_size=0.2, seed=
     y_test : np.ndarray, shape (n_test, 1)
         Test targets (un-normalized).
     """
-    rng = np.random.RandomState(seed)
-
-    # Generate random x values uniformly in [-2pi, 2pi]
-    X = rng.uniform(-2 * np.pi, 2 * np.pi, size=(n_samples, 1))
-
-    # Compute noisy sine targets
-    y = np.sin(X) + rng.normal(0, noise_std, size=(n_samples, 1))
+    X, y = _sine(n_samples, noise_std, seed)
 
     # Train / test split (stratify is not applicable for regression)
     X_train, X_test, y_train, y_test = train_test_split(
@@ -145,3 +146,29 @@ def one_hot_encode(y, num_classes):
     one_hot = np.zeros((y.shape[0], num_classes), dtype=np.float64)
     one_hot[np.arange(y.shape[0]), y] = 1.0
     return one_hot
+
+
+def regression_splits(n_samples, noise_std, validation_split, test_split, seed):
+    """Return raw row indices and train-normalized arrays for the sine task.
+
+    Both fractions refer to the whole dataset. validation_split=0 is reserved
+    for replaying the historical two-way split with the same row ordering.
+    """
+    if not (0 <= validation_split < 1 and 0 < test_split < 1
+            and validation_split + test_split < 1):
+        raise ValueError("Invalid split fractions")
+    if not np.isfinite(noise_std) or noise_std < 0:
+        raise ValueError("Invalid noise level")
+    X, y = _sine(n_samples, noise_std, seed)
+    train, test = train_test_split(np.arange(n_samples), test_size=test_split, random_state=seed)
+    indices = {"test": test}
+    if validation_split:
+        train, val = train_test_split(train, test_size=int(np.ceil(n_samples * validation_split)),
+                                      random_state=seed)
+        indices["validation"] = val
+    indices["train"] = train
+    if any(len(idx) < 2 for idx in indices.values()):
+        raise ValueError("Each split requires at least two observations for R2")
+    scaler = StandardScaler().fit(X[train])
+    splits = {key: (scaler.transform(X[idx]), y[idx]) for key, idx in indices.items()}
+    return splits, {key: idx.tolist() for key, idx in indices.items()}
