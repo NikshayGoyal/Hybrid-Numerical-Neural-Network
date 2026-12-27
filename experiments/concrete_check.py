@@ -6,10 +6,11 @@ import numpy as np
 from sklearn.metrics import mean_absolute_error, r2_score, root_mean_squared_error
 from threadpoolctl import threadpool_limits
 
+from experiments.check_stability import check_fit_trace
 from experiments.concrete import write_rows
 from experiments.concrete_models import initialize, NN, GRID, SINGLES, fit
 from experiments.concrete_final import REFERENCE, rmse_interval
-from experiments.concrete_timing import read_csv, read_json
+from experiments.concrete_timing import audit, read_csv, read_json
 from experiments.run_experiments import write_json
 from utils.concrete import load_data, partition, Preprocess, DIGEST
 
@@ -44,12 +45,17 @@ def check_lock(lock):
         raise ValueError("Invalid concrete selection or paired seeds")
 
 
-def verify(folder):
+def verify(folder, *, study=None):
     data, target, groups, ids = load_data()
-    dev, test, _ = partition(groups)
+    dev, test, folds = partition(groups)
     rows = read_csv(folder / "predictions.csv")
     lock = read_json(folder / "lock.json")
     check_lock(lock)
+    if study is None and folder.name == "final" and (folder.parent / "protocol.json").is_file():
+        study = folder.parent
+    expected_lock = REFERENCE if study is None else audit(study, ids[dev], target[dev], folds)
+    if lock != expected_lock:
+        raise ValueError("Refit settings differ from the selected configuration")
     for k, values in (("sheet_row", ids[test]), ("strength_mpa", target[test]),
                       ("group", groups[test]), ("age_days", data[test, 7])):
         np.testing.assert_array_equal([float(r[k]) for r in rows], values)
@@ -65,6 +71,10 @@ def verify(folder):
             predicted, stats = [], []
             for seed in seeds:
                 key = f"{method}-{seed}"
+                cfg = GRID[method][index]
+                check_fit_trace(read_json(folder / f"{key}.json"), warm=cfg.get("warm", 0),
+                                steps=cfg.get("steps", 1), mu=cfg.get("mu", .01),
+                                kind="lm" if method == "hybrid" else method)
                 if method in NN:
                     expected.add(key)
                     net = initialize(seed)
@@ -117,4 +127,6 @@ def verify(folder):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
-    verify(parser.parse_args().folder)
+    parser.add_argument("--study", type=Path, help="Recheck a custom development selection")
+    args = parser.parse_args()
+    verify(args.folder, study=args.study)

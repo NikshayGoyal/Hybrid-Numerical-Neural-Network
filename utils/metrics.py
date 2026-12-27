@@ -11,13 +11,27 @@ Provides standard evaluation metrics for regression and classification tasks:
 import numpy as np
 
 
+def _aligned(y_pred, y_true):
+    # A (n, 1) minus (n,) broadcast silently creates n squared comparisons.
+    a, b = (np.asarray(x, dtype=np.float64) for x in (y_pred, y_true))
+    if a.ndim == 2 and a.shape[1] == 1:
+        a = a[:, 0]
+    if b.ndim == 2 and b.shape[1] == 1:
+        b = b[:, 0]
+    if a.shape != b.shape or not a.size or a.ndim not in (1, 2):
+        raise ValueError("Incompatible prediction and target shapes")
+    if not np.isfinite(a).all() or not np.isfinite(b).all():
+        raise ValueError("Nonfinite predictions or targets")
+    return a, b
+
+
 def compute_mse(y_pred, y_true):
     """Compute the Mean Squared Error between predictions and targets.
 
     Parameters
     ----------
     y_pred : np.ndarray
-        Predicted values, any shape that broadcasts with *y_true*.
+        Predicted values, same shape as targets or equivalent vector/column.
     y_true : np.ndarray
         Ground-truth values.
 
@@ -26,8 +40,7 @@ def compute_mse(y_pred, y_true):
     float
         Scalar MSE value.
     """
-    y_pred = np.asarray(y_pred, dtype=np.float64)
-    y_true = np.asarray(y_true, dtype=np.float64)
+    y_pred, y_true = _aligned(y_pred, y_true)
     return float(np.mean((y_pred - y_true) ** 2))
 
 
@@ -52,8 +65,7 @@ def compute_r2(y_pred, y_true):
     float
         Scalar R2 value.
     """
-    y_pred = np.asarray(y_pred, dtype=np.float64)
-    y_true = np.asarray(y_true, dtype=np.float64)
+    y_pred, y_true = _aligned(y_pred, y_true)
 
     ss_res = np.sum((y_true - y_pred) ** 2)
     ss_tot = np.sum((y_true - np.mean(y_true)) ** 2)
@@ -88,8 +100,7 @@ def compute_accuracy(y_pred, y_true):
     float
         Classification accuracy in [0, 1] **or** R2 score (can be negative).
     """
-    y_pred = np.asarray(y_pred, dtype=np.float64)
-    y_true = np.asarray(y_true, dtype=np.float64)
+    y_pred, y_true = _aligned(y_pred, y_true)
 
     # Heuristic: if the last dimension has more than 1 column,
     # treat the task as classification.

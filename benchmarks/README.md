@@ -2,6 +2,12 @@
 
 These compact summaries come from one Linux CPU environment using Python 3.12.16 and the repository’s pinned packages. The full real-data replays reproduced the Windows console metrics at the reported precision (four decimals for concrete, five for plant). The Windows comparison used aggregate output only. Timings below are from Linux.
 
+## Follow-up audit
+
+[Study design and interpretation](../REVIEW.md) · [120 development fits](ablation-pairs.csv) · [Timing and endpoint summary](ablation.csv) · [Held-out error slices](errors.csv)
+
+The follow-up uses development data for new comparisons. Its Adam 10 → LM 20 schedule has a different budget from the original test policies. Keep the two sets of scores separate.
+
 ## Synthetic stability
 
 [Per-method results](stability.csv) cover 11 seeds and 10 methods. Seed 2026 was the development case. Across the ten additional seeds, the fixed-shift Newton method increased training loss on 41 of 500 updates. Guarded Newton increased it on zero of 500 accepted updates. The guard explicitly checks for a strict reduction and can reject proposed steps, so zero increases is a check on that implementation. It does not establish better generalization or lower computational cost. See the [stability protocol](../STABILITY.md).

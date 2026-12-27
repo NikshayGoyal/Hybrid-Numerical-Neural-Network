@@ -4,6 +4,8 @@
 
 The network, backpropagation, output Jacobian, Adam updates and damped step logic are implemented in NumPy. SciPy provides linear solves and L-BFGS. Scikit-learn provides the classical baselines, splitters, scalers and independent scoring checks.
 
+[Engineering review](REVIEW.md) · [Study plan](ROADMAP.md) · [Results and data](benchmarks/README.md) · [Reproduce](#quick-start)
+
 ## Findings
 
 | Experiment | Comparison | Result |
@@ -18,7 +20,11 @@ Lower RMSE is better. Numbers after an optimizer indicate its update budget. Eac
 
 On concrete, adding ten Adam steps reduced RMSE by 0.304 MPa against the five-step LM baseline. The estimated difference ranged from −0.781 to +0.158 MPa when resampling both recipe groups and starts. The direction is uncertain. Boosted trees achieved the lowest test RMSE on both datasets. These results support keeping the stability checks and treating the switching rule as experimental.
 
-[Benchmark tables, uncertainty and timings](benchmarks/README.md)
+### What changed after the audit
+
+- **Stopping mattered more than the trigger on concrete.** Across 120 additional development fits, every one of the 15 concrete hybrid runs had higher validation RMSE at LM step 20 than at step 5. All 15 plant hybrid runs improved. These are exploratory comparisons on the development splits.
+- **Lower memory for one LM update.** Accumulating the curvature in 512-row blocks cut median peak traced allocation by **86.4%**, from 25.14 MB to 3.41 MB, on 7,621 plant rows and 225 parameters. The maximum absolute weight difference was below 5 × 10⁻¹⁵. This is an optional implementation of the same full-batch update. Whole-process memory was not measured.
+- **Stricter verification.** The release checks refit settings, failures, LM trial sequences and all 54 published aggregate metrics. The [review](REVIEW.md) documents the original verification gaps, timing budgets and error analysis.
 
 ## Quick start
 
@@ -47,6 +53,21 @@ python3.12 -m venv .venv
 ```
 
 Each experiment writes its outputs to a fresh folder under `runs/`. The smoke run checks 40 checkpoints. The full concrete and plant replays verify 53 and 82 fits respectively. Inspect `summary.csv` for concrete and `results.csv` for the plant. For a shorter plant check add `--quick` to use one start per method. Use the full run to reproduce the table.
+
+## Reproduce the audit
+
+With the same environment active, use fresh output paths. On Windows, replace `python` with `.\.venv\Scripts\python.exe` if the environment is inactive.
+
+```bash
+python -m experiments.concrete_replay --out runs/concrete
+python -m experiments.plant_replay --out runs/plant
+python -m experiments.reference runs/concrete runs/plant
+python -m experiments.errors runs/concrete runs/plant --out runs/error-slices.csv
+python -m experiments.ablation --out runs/paired-cost
+python -m experiments.memory --block 512
+```
+
+The reference command checks both summary tables, plant switch decisions and diagnostic slices. The last two commands rerun exploratory CPU experiments. Use an idle machine and expect the timing and allocation figures to vary. The study guide describes [how to enable row blocks](REVIEW.md).
 
 ## What the comparisons control
 

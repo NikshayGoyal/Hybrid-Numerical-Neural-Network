@@ -155,3 +155,26 @@ def test_bad_residual_is_never_applied():
         solver.step(net, X, y)
     assert not solver.diagnostics["residual_ok"]
     np.testing.assert_array_equal(theta, net.get_flat_params())
+
+
+def test_loading_weights_does_not_alias_callers_memory():
+    net = NeuralNetwork([1, 1])
+    external = np.array([1., 0.])
+    net.set_flat_params(external)
+    external[0] = 99.
+    np.testing.assert_array_equal(net.get_flat_params(), [1., 0.])
+
+
+def test_vector_column_metrics_and_mismatched_targets():
+    from utils.metrics import compute_mse, compute_r2
+    from core.losses import MSELoss
+    column = np.arange(3.)[:, None]
+    assert compute_mse(column, column.ravel()) == 0
+    assert compute_r2(column.ravel(), column) == 1
+    with pytest.raises(ValueError):
+        compute_mse(column, column[:1])
+    with pytest.raises(ValueError):
+        compute_r2(column, np.full(3, np.inf))
+    for f in (MSELoss().forward, MSELoss().backward, NeuralNetwork([1, 1]).backward):
+        with pytest.raises(ValueError):
+            f(column, column.ravel())

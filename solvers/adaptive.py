@@ -44,15 +44,44 @@ def output_jacobian(net, X):
     return pred, J
 
 
-def quadratic(net, X, y, kind):
+def _blocked_lm(net, X, y, block_rows):
+    """Accumulate full-batch normal equations without storing every Jacobian row."""
+    n, p = len(X), net.num_params()
+    g = np.zeros(p)
+    B = np.zeros((p, p))
+    sse = 0.
+    for start in range(0, n, block_rows):
+        sl = slice(start, start+block_rows)
+        pred, J = output_jacobian(net, X[sl])
+        r = (pred - y[sl]).ravel()
+        sse += r @ r
+        g += J.T @ r
+        B += J.T @ J
+        del J
+    # Normalize once. Averaging per-block means would overweight the last short block.
+    g /= n
+    B /= n
+    return .5*sse/n, g, B
+
+
+def _check_block_rows(kind, block_rows):
+    if block_rows is not None and (
+            kind != "lm" or type(block_rows) is not int or block_rows < 1):
+        raise ValueError("block_rows must be a positive integer for LM only")
+
+
+def quadratic(net, X, y, kind, *, block_rows=None):
     """Return loss, gradient and unshifted Hessian or Gauss-Newton matrix."""
     _validate(net, X, y)
+    _check_block_rows(kind, block_rows)
     if net.num_params() > 2000:
         raise ValueError("Dense curvature limited to 2000 parameters")
     if kind == "newton":
         loss = net.backward(X, y)
         g = net.get_flat_grads()
         B = net.compute_hessian(X, y)
+    elif kind == "lm" and block_rows is not None:
+        loss, g, B = _blocked_lm(net, X, y, block_rows)
     elif kind == "lm":
         pred, J = output_jacobian(net, X)
         r = (pred - y).ravel()
@@ -119,7 +148,9 @@ def propose(probe, X, y, theta, loss, g, B, mu, adaptive):
 class AdaptiveStep:
     """One curvature build, at most five retries. Reuse the model on rejection."""
 
-    def __init__(self, kind, mu, *, adaptive=True, retries=5):
+    def __init__(self, kind, mu, *, adaptive=True, retries=5, block_rows=None):
+        _check_block_rows(kind, block_rows)
+        self.block_rows = block_rows
         if (kind not in ("lm", "newton") or not 1e-10 <= mu <= 1e8
                 or not isinstance(retries, int) or not 0 <= retries <= 5):
             raise ValueError("Invalid curvature, damping or retry limit")
@@ -132,7 +163,7 @@ class AdaptiveStep:
         theta = net.get_flat_params()
         # The probe owns all forward/backward caches and trial arrays.
         probe = net.copy()
-        loss, g, B = quadratic(probe, X, y, self.kind)
+        loss, g, B = quadratic(probe, X, y, self.kind, block_rows=self.block_rows)
         if np.linalg.norm(g, np.inf) <= 1e-9:
             return False
         for _ in range(1 + self.retries):

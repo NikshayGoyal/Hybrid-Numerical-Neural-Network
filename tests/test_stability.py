@@ -217,3 +217,30 @@ def test_hybrid_first_ten_adam_updates_are_identical(fixture):
     _, baseline = study.run_method("adam", dict(epochs=10, lr=.01),
                                     net.copy(), (X, y), (X, y))
     np.testing.assert_array_equal(warm[:11], baseline)
+
+
+@pytest.mark.parametrize("rows", [1, 5, 18, 30])
+def test_blocked_lm_matches_dense_and_augmented_lstsq(fixture, rows):
+    net, X, y = fixture
+    X[:, 1] = X[:, 0]
+    pred, J = adaptive.output_jacobian(net, X)
+    dense = adaptive.quadratic(net, X, y, "lm")
+    blocked = adaptive.quadratic(net, X, y, "lm", block_rows=rows)
+    for actual, ref in zip(blocked, dense):
+        np.testing.assert_allclose(actual, ref, rtol=1e-12, atol=1e-12)
+    mu = .01
+    rhs = np.r_[(y-pred).ravel(), np.zeros(J.shape[1])]
+    design = np.vstack((J, np.sqrt(mu*len(X))*np.eye(J.shape[1])))
+    ref = lstsq(design, rhs, lapack_driver="gelsy")[0]
+    step, _ = adaptive.direction(blocked[2], blocked[1], mu)
+    np.testing.assert_allclose(step, ref, rtol=1e-9, atol=1e-10)
+    other = net.copy()
+    assert adaptive.AdaptiveStep("lm", mu).step(net, X, y)
+    assert adaptive.AdaptiveStep("lm", mu, block_rows=rows).step(other, X, y)
+    np.testing.assert_allclose(net.get_flat_params(), other.get_flat_params(), atol=1e-10)
+
+
+@pytest.mark.parametrize("kind,rows", [("newton", 1), ("lm", 0), ("lm", 2.5), ("lm", True)])
+def test_invalid_lm_block_size(kind, rows):
+    with pytest.raises(ValueError, match="block_rows"):
+        adaptive.AdaptiveStep(kind, .01, block_rows=rows)

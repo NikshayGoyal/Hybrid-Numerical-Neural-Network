@@ -184,6 +184,10 @@ class NeuralNetwork:
         Populates ``self.grads`` - a list of dicts with keys 'dW' and 'db',
         one per layer, aligned with ``self.layers``.
         """
+        if X.ndim != 2 or not len(X) or X.shape[1] != self.layer_sizes[0]:
+            raise ValueError("Expected nonempty two-dimensional features of the configured width")
+        if y.shape != (len(X), self.layer_sizes[-1]):
+            raise ValueError("Expected one target row per observation and one column per output")
         # Always re-run forward pass so activations match current weights.
         self.forward(X)
 
@@ -254,7 +258,8 @@ class NeuralNetwork:
         flat_params : np.ndarray, shape (num_params,)
             Must have the same length as ``self.num_params()``.
         """
-        flat_params = np.asarray(flat_params)
+        # Own the buffer. Callers may reuse a checkpoint after loading it.
+        flat_params = np.array(flat_params, dtype=np.float64, copy=True)
         if flat_params.ndim != 1:
             raise ValueError("Expected a flat parameter vector.")
         if flat_params.size != self.num_params():
@@ -340,6 +345,8 @@ class NeuralNetwork:
         eps = 1e-5
         P = self.num_params()
         theta = self.get_flat_params()
+        if P > 2000:
+            raise ValueError("Dense Hessian limited to 2,000 parameters")
         H = np.empty((P, P))
 
         # set_flat_params replaces array references. Restore the originals,

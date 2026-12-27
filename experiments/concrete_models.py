@@ -46,7 +46,7 @@ def scores(y, pred):
                 r2=float(1 - delta @ delta / np.sum((y - y.mean())**2)))
 
 
-def fit(method, cfg, seed, train, valid=None, scale=1., cap=LIMIT):
+def fit(method, cfg, seed, train, valid=None, scale=1., cap=LIMIT, *, factory=initialize):
     """The validation callback only observes the fit. It cannot choose a step."""
     X, y = train
     trace, trials = [], []
@@ -83,7 +83,7 @@ def fit(method, cfg, seed, train, valid=None, scale=1., cap=LIMIT):
                 model.fit(X, y.ravel())
                 record(method)
             else:
-                model = initialize(seed)
+                model = factory(seed)
                 if method in ("hybrid", "adam_lbfgs"):
                     adam = Adam(.01)
                     for _ in range(cfg["warm"]):

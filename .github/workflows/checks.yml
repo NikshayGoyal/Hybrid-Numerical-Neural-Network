@@ -34,5 +34,6 @@ jobs:
       - run: python -m pytest -q
       - run: python -m experiments.run_experiments --smoke --out runs/smoke
       - run: python -m experiments.verify runs/smoke
-      - run: python -m experiments.concrete_replay
+      - run: python -m experiments.concrete_replay --out runs/concrete
       - run: python -m experiments.plant_replay --out runs/plant
+      - run: python -m experiments.reference runs/concrete runs/plant

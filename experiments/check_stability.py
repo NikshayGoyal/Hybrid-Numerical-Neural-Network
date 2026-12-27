@@ -25,7 +25,9 @@ def close(a, b):
             f"Inconsistent values {a} and {b}")
 
 
-def check_trials(spec, rows, trials, completed):
+def check_trials(spec, rows, trials, completed, *, trace_only=False):
+    """Real-data traces omit loss snapshots. Still audit every gain and damping change."""
+    size = len(rows) + int(trace_only)
     if "kind" not in spec:
         require(not trials, "Unexpected curvature log")
         return
@@ -47,10 +49,11 @@ def check_trials(spec, rows, trials, completed):
             require((reason == "accepted") == (not adaptive or rho > 1e-4),
                     "Incorrect gain decision")
         if reason == "accepted":
-            require(expected < len(rows), "Missing accepted iterate")
-            delta = rows[expected-1]["loss"] - rows[expected]["loss"]
-            close(trial["actual"], delta)
-            require(not adaptive or delta > 0, "Nondecreasing adaptive update")
+            require(expected < size, "Missing accepted iterate")
+            if not trace_only:
+                delta = rows[expected-1]["loss"] - rows[expected]["loss"]
+                close(trial["actual"], delta)
+                require(not adaptive or delta > 0, "Nondecreasing adaptive update")
             expected += 1
             attempts = 0
         if adaptive:
@@ -59,7 +62,33 @@ def check_trials(spec, rows, trials, completed):
             elif rho > .75:
                 mu = max(1e-10, mu / 2)
     if completed:
-        require(expected == len(rows) and attempts == 0, "Missing or dangling attempts")
+        require(expected == size and attempts == 0, "Missing or dangling attempts")
+
+
+def check_fit_trace(log, *, warm, steps, kind, mu=.01):
+    """Audit a completed real-data refit. The clock includes initialization and checks."""
+    rows = log["trace"]
+    require(log["status"] == "complete" and rows, "Incomplete optimizer log")
+    total = log.get("total_s", log.get("seconds"))
+    fit = log.get("train_s", log.get("fit_s"))
+    require(0 <= fit <= total < np.inf, "Invalid duration")
+    previous = 0.
+    for r in rows:
+        require(r["rmse"] is None and previous <= r["seconds"] <= total,
+                "Unexpected monitoring or invalid time")
+        previous = r["seconds"]
+    n = len(rows) - warm
+    require([r["phase"] for r in rows] == ["adam"]*warm + [kind]*n, "Wrong optimizer path")
+    if kind == "lbfgs":
+        require(0 < n <= steps and log["evaluations"] >= n and
+                (log["stop"] == "converged" or (n == steps and log["stop"] == "cap")),
+                "Wrong L-BFGS budget")
+    else:
+        require(n == steps or (kind == "lm" and 0 <= n < steps and log.get("stop") == "gradient"),
+                "Wrong optimizer budget")
+    spec = dict(kind=kind, mu=mu, adaptive=True, warm=warm) if kind == "lm" else {}
+    trials = [dict(t, step=t["lm_step"]+warm) if "lm_step" in t else t for t in log["trials"]]
+    check_trials(spec, rows, trials, True, trace_only=True)
 
 
 def check_method(base, train, val, spec, result, weights, name, seed, target):

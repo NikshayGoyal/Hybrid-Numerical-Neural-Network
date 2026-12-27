@@ -6,6 +6,7 @@ import numpy as np
 from sklearn.metrics import mean_absolute_error, r2_score, root_mean_squared_error
 from threadpoolctl import threadpool_limits
 
+from experiments.check_stability import check_fit_trace
 from experiments.concrete_timing import read_csv, read_json
 from experiments.plant import (CLASSICAL, DIGEST, NEURAL, POLICIES, SEEDS,
                                initialize, load, predict_classical, prepare)
@@ -26,17 +27,15 @@ def check_trace(log, method):
     require(log["status"] == "complete" and trace and
             all(t["rmse"] is None for t in trace), "Unexpected trace or monitoring")
     if method == "lbfgs35":
-        require(len(trace) <= 35 and all(t["phase"] == "lbfgs" for t in trace),
-                "Invalid L-BFGS trace")
+        check_fit_trace(log, warm=0, steps=35, kind="lbfgs")
         return
     warm, steps = POLICIES[method]
     if method == "adaptive":
         check_switch(log)
         warm = log["adam_steps"]
-    lm = log["lm_steps"]
-    require(log["adam_steps"] == warm and
-            (lm == steps or (0 <= lm < steps and log["stop"] == "gradient")) and
-            [r["phase"] for r in trace] == ["adam"]*warm + ["lm"]*lm, "Wrong budget")
+    check_fit_trace(log, warm=warm, steps=steps, kind="lm")
+    require(log["adam_steps"] == warm and log["lm_steps"] == len(trace)-warm,
+            "Wrong recorded step counts")
 
 
 def check_contrasts(rows, predictions, target):
